@@ -159,6 +159,7 @@ If you change the rules, update the test Dockerfiles in `test-images/` according
 | `test-images/` | Dockerfiles with good / missing / bad / empty / no labels |
 | `scripts/settings.ps1` | Loads the configuration; defines the excluded namespaces |
 | `scripts/` | Setup, build, deploy and test scripts (PowerShell 7) |
+| `docs/manual-install.md` | Step-by-step installation with `az` and `kubectl` only (bash), troubleshooting, day-2 operations, uninstall |
 | `.github/workflows/ci.yml` | Unit tests and Rego tests on every push / pull request |
 
 ## Prerequisites
@@ -193,6 +194,10 @@ az aks get-credentials -g <aks-resource-group> -n <aks-cluster-name>
 Every variable can also be set as an environment variable, which takes precedence over `config.env`.
 
 ## Setup
+
+The scripts below automate the installation. To install everything by hand with `az` and `kubectl` commands (bash,
+Azure Cloud Shell), follow [docs/manual-install.md](docs/manual-install.md) instead; it also covers troubleshooting,
+day-2 operations and uninstallation.
 
 ```powershell
 # 1. Azure Policy add-on, managed identity of the provider, AcrPull on the registry, federated credential
