@@ -1,0 +1,4 @@
+# All required labels are inherited from the base image built from Dockerfile.good.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+LABEL org.opencontainers.image.title="inherited-example"

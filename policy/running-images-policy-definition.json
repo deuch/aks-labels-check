@@ -1,0 +1,73 @@
+{
+  "mode": "Microsoft.Kubernetes.Data",
+  "parameters": {
+    "effect": {
+      "type": "String",
+      "metadata": {
+        "displayName": "Effect",
+        "description": "Audit only: this policy evaluates the status of running Pods and must never deny requests."
+      },
+      "allowedValues": ["audit", "Audit", "disabled", "Disabled"],
+      "defaultValue": "Audit"
+    },
+    "labelRules": {
+      "type": "Array",
+      "metadata": {
+        "displayName": "Required image labels",
+        "description": "List of {\"name\": \"<label>\", \"allowedValues\": [..]}. Every listed label is required; an empty allowedValues list accepts any non-empty value."
+      },
+      "defaultValue": [
+        { "name": "org.opencontainers.image.source", "allowedValues": [] },
+        { "name": "com.contoso.team", "allowedValues": ["payments", "platform", "data"] },
+        { "name": "com.contoso.classification", "allowedValues": ["public", "internal", "confidential"] }
+      ]
+    },
+    "excludedNamespaces": {
+      "type": "Array",
+      "metadata": {
+        "displayName": "Namespace exclusions",
+        "description": "Namespaces excluded from the audit."
+      },
+      "defaultValue": ["kube-system", "gatekeeper-system", "azure-arc", "image-label-provider"]
+    },
+    "namespaces": {
+      "type": "Array",
+      "metadata": {
+        "displayName": "Namespace inclusions",
+        "description": "If set, only these namespaces are audited."
+      },
+      "defaultValue": []
+    },
+    "labelSelector": {
+      "type": "Object",
+      "metadata": {
+        "displayName": "Kubernetes label selector",
+        "description": "Label selector restricting the pods that are audited."
+      },
+      "defaultValue": {}
+    }
+  },
+  "policyRule": {
+    "if": {
+      "field": "type",
+      "in": ["Microsoft.Kubernetes/connectedClusters", "Microsoft.ContainerService/managedClusters"]
+    },
+    "then": {
+      "effect": "[parameters('effect')]",
+      "details": {
+        "templateInfo": {
+          "sourceType": "Base64Encoded",
+          "content": "${TEMPLATE_BASE64}"
+        },
+        "apiGroups": [""],
+        "kinds": ["Pod"],
+        "namespaces": "[parameters('namespaces')]",
+        "excludedNamespaces": "[parameters('excludedNamespaces')]",
+        "labelSelector": "[parameters('labelSelector')]",
+        "values": {
+          "labelRules": "[parameters('labelRules')]"
+        }
+      }
+    }
+  }
+}

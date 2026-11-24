@@ -1,0 +1,98 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8simagerequiredlabels
+  annotations:
+    description: >-
+      Requires the container images of a Pod to carry the configured image labels (Dockerfile LABEL)
+      with allowed values. Labels are read from the registry by the "image-label-provider"
+      Gatekeeper external data provider. Any lookup failure denies the Pod (fail closed).
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sImageRequiredLabels
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            labelRules:
+              type: array
+              description: Every listed label is required. When allowedValues is empty, any non-empty value is accepted.
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  allowedValues:
+                    type: array
+                    items:
+                      type: string
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8simagerequiredlabels
+
+        import future.keywords.in
+
+        containers[c] {
+          c := input.review.object.spec.containers[_]
+        }
+
+        containers[c] {
+          c := input.review.object.spec.initContainers[_]
+        }
+
+        containers[c] {
+          c := input.review.object.spec.ephemeralContainers[_]
+        }
+
+        images := {c.image | c := containers[_]}
+
+        # Tags are mutable: the image pulled by the kubelet (now or on a later restart) may differ from the
+        # image checked here. Digests are verified by the container runtime, so only digests are accepted.
+        # Tags are pinned to digests by the image-digest-pinning mutating webhook before this check runs.
+        violation[{"msg": msg}] {
+          img := images[_]
+          not contains(img, "@sha256:")
+          msg := sprintf("image <%v> denied: image must be referenced by digest (repo@sha256:...); it was not pinned by the image-digest-pinning webhook", [img])
+        }
+
+        ext := response {
+          count(images) > 0
+          response := external_data({"provider": "image-label-provider", "keys": [img | img := images[_]]})
+        }
+
+        violation[{"msg": msg}] {
+          ext.system_error != ""
+          msg := sprintf("image label verification is unavailable, pod denied: %v", [ext.system_error])
+        }
+
+        violation[{"msg": msg}] {
+          e := ext.errors[_]
+          msg := sprintf("image <%v> denied: %v", [e[0], e[1]])
+        }
+
+        violation[{"msg": msg}] {
+          r := ext.responses[_]
+          labels := object.get(r[1], "labels", {})
+          rule := input.parameters.labelRules[_]
+          not has_non_empty_label(labels, rule.name)
+          msg := sprintf("image <%v> denied: required label '%v' is missing or empty", [r[0], rule.name])
+        }
+
+        violation[{"msg": msg}] {
+          r := ext.responses[_]
+          labels := object.get(r[1], "labels", {})
+          rule := input.parameters.labelRules[_]
+          allowed := object.get(rule, "allowedValues", [])
+          count(allowed) > 0
+          has_non_empty_label(labels, rule.name)
+          value := labels[rule.name]
+          not value in allowed
+          msg := sprintf("image <%v> denied: label '%v' has value '%v', allowed values are %v", [r[0], rule.name, value, allowed])
+        }
+
+        has_non_empty_label(labels, name) {
+          trim_space(labels[name]) != ""
+        }

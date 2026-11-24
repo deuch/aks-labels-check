@@ -1,0 +1,10 @@
+# Local configuration (environment names, IDs)
+config.env
+# Generated private CA and TLS key of the provider
+.certs/
+# Test reports (contain environment names, digests and user names)
+reports/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/

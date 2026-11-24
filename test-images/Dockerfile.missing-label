@@ -1,0 +1,5 @@
+FROM mcr.microsoft.com/cbl-mariner/busybox:2.0
+# com.contoso.classification is missing
+LABEL org.opencontainers.image.source="https://github.com/contoso/data-pipeline" \
+      com.contoso.team="data"
+CMD ["sleep", "3600"]

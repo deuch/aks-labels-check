@@ -1,0 +1,6 @@
+FROM mcr.microsoft.com/cbl-mariner/busybox:2.0
+# org.opencontainers.image.source is present but empty
+LABEL org.opencontainers.image.source="" \
+      com.contoso.team="platform" \
+      com.contoso.classification="internal"
+CMD ["sleep", "3600"]

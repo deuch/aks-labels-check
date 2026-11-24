@@ -1,0 +1,6 @@
+FROM mcr.microsoft.com/cbl-mariner/busybox:2.0
+# "marketing" is not an allowed team
+LABEL org.opencontainers.image.source="https://github.com/contoso/website" \
+      com.contoso.team="marketing" \
+      com.contoso.classification="public"
+CMD ["sleep", "3600"]

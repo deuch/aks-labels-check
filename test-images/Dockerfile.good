@@ -1,0 +1,5 @@
+FROM mcr.microsoft.com/cbl-mariner/busybox:2.0
+LABEL org.opencontainers.image.source="https://github.com/contoso/payments-api" \
+      com.contoso.team="payments" \
+      com.contoso.classification="confidential"
+CMD ["sleep", "3600"]

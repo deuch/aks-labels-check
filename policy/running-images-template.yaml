@@ -1,0 +1,108 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8simagerunninglabels
+  annotations:
+    description: >-
+      Audit of running Pods: checks the image actually pulled by the kubelet (status.containerStatuses[].imageID).
+      Reports containers running a digest different from the one the Pod was admitted with, and running images
+      whose labels are missing or not allowed. Intended for the Audit effect only.
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sImageRunningLabels
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            labelRules:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  allowedValues:
+                    type: array
+                    items:
+                      type: string
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package k8simagerunninglabels
+
+        import future.keywords.in
+
+        status_fields := {"containerStatuses": "containers", "initContainerStatuses": "initContainers", "ephemeralContainerStatuses": "ephemeralContainers"}
+
+        running[{"field": field, "name": s.name, "image": image}] {
+          some status_field
+          field := status_fields[status_field]
+          s := input.review.object.status[status_field][_]
+          image := trim_prefix(s.imageID, "docker-pullable://")
+          contains(image, "@sha256:")
+        }
+
+        pinned[{"field": field, "name": c.name, "image": c.image}] {
+          field := status_fields[_]
+          c := input.review.object.spec[field][_]
+          contains(c.image, "@sha256:")
+        }
+
+        # Only Pods with started containers are evaluated (status is empty at creation time).
+        keys := {r.image | r := running[_]} | {p.image | p := pinned[_]}
+
+        ext := response {
+          count(running) > 0
+          response := external_data({"provider": "image-label-provider", "keys": [k | k := keys[_]]})
+        }
+
+        info := {r[0]: r[1] | r := ext.responses[_]}
+
+        violation[{"msg": msg}] {
+          ext.system_error != ""
+          msg := sprintf("running images cannot be verified: %v", [ext.system_error])
+        }
+
+        violation[{"msg": msg}] {
+          e := ext.errors[_]
+          msg := sprintf("image <%v> cannot be verified: %v", [e[0], e[1]])
+        }
+
+        # The runtime reports the platform manifest digest; a Pod pinned to a multi-arch index matches any of its manifests.
+        violation[{"msg": msg}] {
+          r := running[_]
+          p := pinned[_]
+          p.field == r.field
+          p.name == r.name
+          pinned_info := info[p.image]
+          accepted := {pinned_info.digest} | {d | d := pinned_info.indexManifests[_]}
+          actual := split(r.image, "@")[1]
+          not actual in accepted
+          msg := sprintf("container <%v> runs %v, which is not the digest it was admitted with (%v)", [r.name, actual, p.image])
+        }
+
+        violation[{"msg": msg}] {
+          r := running[_]
+          labels := object.get(info[r.image], "labels", {})
+          rule := input.parameters.labelRules[_]
+          not has_non_empty_label(labels, rule.name)
+          msg := sprintf("container <%v> runs image <%v> without required label '%v'", [r.name, r.image, rule.name])
+        }
+
+        violation[{"msg": msg}] {
+          r := running[_]
+          labels := object.get(info[r.image], "labels", {})
+          rule := input.parameters.labelRules[_]
+          allowed := object.get(rule, "allowedValues", [])
+          count(allowed) > 0
+          has_non_empty_label(labels, rule.name)
+          value := labels[rule.name]
+          not value in allowed
+          msg := sprintf("container <%v> runs image <%v> with label '%v'='%v', allowed values are %v", [r.name, r.image, rule.name, value, allowed])
+        }
+
+        has_non_empty_label(labels, name) {
+          trim_space(labels[name]) != ""
+        }

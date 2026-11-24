@@ -1,0 +1,5 @@
+[
+  { "name": "org.opencontainers.image.source", "allowedValues": [] },
+  { "name": "com.contoso.team", "allowedValues": ["payments", "platform", "data"] },
+  { "name": "com.contoso.classification", "allowedValues": ["public", "internal", "confidential"] }
+]
